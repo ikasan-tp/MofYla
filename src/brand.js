@@ -139,13 +139,29 @@ function monthlySales(){
 function nextMarket(){ return [...state.markets].filter(market => daysUntil(market.date) === null || daysUntil(market.date) >= -1).sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0]; }
 function marketProgress(market){ const checks = asArray(market.checklist); return checks.length ? Math.round(checks.filter(item => item.done).length / checks.length * 100) : 0; }
 function customerProgress(customer){ return CUSTOMER_STATUSES.indexOf(customer.status) < 0 ? 0 : Math.round((CUSTOMER_STATUSES.indexOf(customer.status) + 1) / CUSTOMER_STATUSES.length * 100); }
+const CUSTOMER_STATUS_NEXT = {
+  'お問い合わせ':'内容を確認して見積りを送る',
+  '見積り':'見積りの返答を待つ',
+  'デザイン確認':'デザインの確認返答を待つ',
+  '制作中':'制作を進める',
+  '印刷':'印刷を進める',
+  '塗装':'塗装を進める',
+  '梱包':'梱包して発送準備',
+  '発送':'発送する'
+};
+function customerNextAction(customer){
+  const written = String(customer.nextAction || '').trim();
+  if(written) return written;
+  if(customer.status === '完了') return customer.paid === '入金済' ? '' : '入金を確認する';
+  return CUSTOMER_STATUS_NEXT[customer.status] || '';
+}
 function leadProgress(lead){ return LEAD_STATUSES.indexOf(lead.status) < 0 ? 0 : Math.round((LEAD_STATUSES.indexOf(lead.status) + 1) / LEAD_STATUSES.length * 100); }
 function dueCustomers(){ return state.customers.filter(item => item.status !== '完了' && daysUntil(item.dueDate) !== null && daysUntil(item.dueDate) <= 10).sort((a,b)=>(a.dueDate || '').localeCompare(b.dueDate || '')).slice(0, 4); }
 function shipReadyCustomers(){ return state.customers.filter(item => item.status === '発送').sort((a,b)=>(a.dueDate || '').localeCompare(b.dueDate || '')); }
 function shipReadyCard(customer){
   return `<div class="brand-item">
     <div class="brand-row"><strong>${escapeHtml(customerWithPet(customer))} / ${escapeHtml(customer.productName || '商品未設定')}</strong><span class="brand-chip">×${Number(customer.quantity || 0) || 1}</span></div>
-    <p class="brand-note">${escapeHtml(customer.nextAction || customer.memo || '')}</p>
+    <p class="brand-note">${escapeHtml(customerNextAction(customer))}</p>
     <div class="brand-row" style="margin-top:8px;"><button class="btn btn-sage btn-small" data-action="advance-customer-ship" data-id="${customer.id}">発送完了</button></div>
   </div>`;
 }
@@ -357,7 +373,7 @@ function customerCard(customer){
   return `<div class="brand-item">
     <div class="brand-row"><strong>${escapeHtml(customerWithPet(customer))} / ${escapeHtml(customer.productName || '商品未設定')}</strong><span class="brand-chip ${d !== null && d <= 3 ? 'warn' : ''}">納期まで${d ?? '-'}日</span></div>
     <div class="brand-meter"><span>${escapeHtml(customer.status || '未設定')} / ${customerProgress(customer)}%</span>${progressBar(customerProgress(customer))}</div>
-    <p class="brand-note">${escapeHtml(customer.nextAction || customer.memo || '')}</p>
+    <p class="brand-note">${escapeHtml(customerNextAction(customer))}</p>
   </div>`;
 }
 function leadCard(lead){
@@ -540,8 +556,7 @@ function renderGoals(){
 function renderMarkets(){
   const root = document.getElementById('brandMarkets');
   if(!root) return;
-  root.innerHTML = `${pageHead('マルシェ準備','準備チェックと売上目標をまとめます。', '<button class="btn btn-primary" data-action="new-market">追加</button>')}
-    <div class="brand-grid">${state.markets.map(market => {
+  const marketCard = market => {
       const productTotals = marketProductTotals(market);
       return `<div class="brand-card brand-market-card"><div class="brand-card-head"><div class="brand-card-title"><h3>${escapeHtml(market.name)}</h3><p class="brand-note">${market.date || '-'} / ${escapeHtml(market.place || '')} / あと${daysUntil(market.date) ?? '-'}日</p></div><div class="brand-card-actions"><button class="btn btn-ghost btn-small" data-action="edit-market" data-id="${market.id}">編集</button><button class="btn btn-ghost btn-small brand-danger" data-action="delete-market" data-id="${market.id}">削除</button></div></div><div class="brand-meter"><span>準備 ${marketProgress(market)}%</span>${progressBar(marketProgress(market))}</div><p class="brand-note">売上目標 ${yen(market.salesGoal)} / 実績 ${yen(market.actualSales)} / 参加費 ${yen(market.participationFee)}</p>
       ${market.participationFee ? `<p class="brand-note">差引 ${yen(Number(market.actualSales || 0) - Number(market.participationFee || 0))}（実績 - 参加費）</p>` : ''}
@@ -559,7 +574,13 @@ function renderMarkets(){
         <div class="brand-market-product-list">${asArray(market.productItems).map(item => { const matched = state.products.find(p => p.name === item.productName); return `<div class="brand-market-product-row"><div><strong>${escapeHtml(item.productName || '商品名未設定')}</strong><span>${matched && matched.sku ? `${escapeHtml(matched.sku)} / ` : ''}${escapeHtml(item.category || '-')} / 予定 ${item.plannedQty || 0} / 持参 ${item.packedQty || 0} / ${yen(item.price)}</span>${item.memo ? `<p>${escapeHtml(item.memo)}</p>` : ''}</div><div class="brand-row"><button class="btn btn-ghost btn-small" data-action="edit-market-product" data-market="${market.id}" data-id="${item.id}">編集</button><button class="btn btn-ghost btn-small brand-danger" data-action="delete-market-product" data-market="${market.id}" data-id="${item.id}">削除</button></div></div>`; }).join('') || empty('持っていく商品はまだありません。')}</div>
       </section>
       <div class="brand-list brand-check-grid">${asArray(market.checklist).map(item => `<label class="brand-checkline"><input type="checkbox" data-action="toggle-market-check" data-market="${market.id}" data-id="${item.id}" ${item.done ? 'checked' : ''}><span>${escapeHtml(item.title)}</span></label>`).join('')}</div></div>`;
-    }).join('') || empty()}</div>`;
+  };
+  const isEnded = market => { const d = daysUntil(market.date); return d !== null && d < -1; };
+  const activeMarkets = state.markets.filter(market => !isEnded(market));
+  const endedMarkets = state.markets.filter(isEnded).sort((a,b) => (b.date || '').localeCompare(a.date || ''));
+  root.innerHTML = `${pageHead('マルシェ準備','準備チェックと売上目標をまとめます。', '<button class="btn btn-primary" data-action="new-market">追加</button>')}
+    <div class="brand-grid">${activeMarkets.map(marketCard).join('') || empty()}</div>
+    ${archiveDetails('終了したマルシェ', endedMarkets, marketCard)}`;
 }
 
 function renderSales(){
@@ -609,7 +630,7 @@ function customerOpsCard(customer){
         <div><small>納期</small><strong>${customer.dueDate || '-'}</strong><span>あと${daysUntil(customer.dueDate) ?? '-'}日</span></div>
         <div><small>入金</small><strong>${escapeHtml(customer.paid || '-')}</strong><span>完了日 ${customer.completedAt || '-'}</span></div>
       </div>
-      <div class="brand-next-action"><small>次に確認</small><p>${escapeHtml(customer.nextAction || customer.memo || '未設定')}</p></div>
+      <div class="brand-next-action"><small>次に確認</small><p>${escapeHtml(customerNextAction(customer) || 'なし')}</p></div>
       <details class="brand-step-panel">
         <summary>ステータスを変更</summary>
         <div class="brand-status">${CUSTOMER_STATUSES.map(status => `<button class="brand-step ${customer.status === status ? 'active' : ''}" data-action="set-customer-status" data-id="${customer.id}" data-value="${status}">${status}</button>`).join('')}</div>
