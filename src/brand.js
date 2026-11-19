@@ -644,6 +644,17 @@ function leadNegotiationSummary(leadId){
   const latest = records[0];
   return `<p class="brand-note">商談記録 ${records.length}件・最新 ${latest.date || '-'}${latest.result ? ` ${escapeHtml(latest.result)}` : ''}</p>`;
 }
+const WEEKDAYS = ['月','火','水','木','金','土','日'];
+function leadOpenToday(lead){ return asArray(lead.businessDays).includes('日月火水木金土'[new Date().getDay()]); }
+function leadCallHtml(lead){
+  const phone = String(lead.phone || '').trim();
+  const days = WEEKDAYS.filter(day => asArray(lead.businessDays).includes(day));
+  const hours = String(lead.callHours || '').trim();
+  if(!phone && !days.length && !hours) return '';
+  const tel = phone ? `<a class="brand-inline-link" href="tel:${escapeHtml(phone.replace(/[^0-9+]/g, ''))}">${escapeHtml(phone)}</a>` : '電話番号未設定';
+  const info = [days.length ? `営業日 ${days.join('・')}` : '', hours ? `電話 ${escapeHtml(hours)}` : ''].filter(Boolean).join(' / ');
+  return `<div class="brand-next-action"><small>電話</small><p>${tel}</p>${info ? `<p class="brand-note">${info}</p>` : ''}</div>`;
+}
 function leadOpsCard(lead){
   return `<article class="brand-card brand-ops-card">
       <div class="brand-ops-head">
@@ -651,6 +662,7 @@ function leadOpsCard(lead){
           <div class="brand-chiprow">
             <span class="brand-chip ok">${escapeHtml(lead.status || '未調査')}</span>
             <span class="brand-chip ${potentialClass(lead.potential)}">見込み ${escapeHtml(lead.potential || '未設定')}</span>
+            ${leadOpenToday(lead) ? '<span class="brand-chip ok">今日は営業日</span>' : ''}
           </div>
           <h3>${escapeHtml(lead.shopName || '店舗名未設定')}</h3>
           <p>${escapeHtml(lead.area || '-')} / ${instagramLink(lead.instagram)}</p>
@@ -666,6 +678,7 @@ function leadOpsCard(lead){
         <div><small>最終連絡</small><strong>${lead.lastContactDate || '-'}</strong><span>${escapeHtml(lead.person || '担当者未設定')}</span></div>
         <div><small>連絡先</small><strong>${escapeHtml(lead.email || lead.phone || '-')}</strong><span>${escapeHtml(lead.hp || '')}</span></div>
       </div>
+      ${leadCallHtml(lead)}
       <div class="brand-next-action"><small>次にやること</small><p>${escapeHtml(lead.nextAction || '未設定')}</p></div>
       ${leadNegotiationSummary(lead.id)}
       <details class="brand-step-panel">
@@ -1394,6 +1407,7 @@ function leadForm(lead = {}){ openForm(lead.id ? '営業先編集' : '営業先�
   {name:'shopName',label:'店舗名'},{name:'companyName',label:'正式な会社名（帳票の宛名に使用・空欄なら店舗名）'},{name:'area',label:'地域'},{name:'hp',label:'HP'},{name:'instagram',label:'Instagram'},
   {type:'section',label:'連絡先'},
   {name:'person',label:'担当者'},{name:'phone',label:'電話'},{name:'email',label:'メール'},
+  {name:'businessDays',label:'営業日（電話をかけられる曜日）',type:'checkboxGroup',options:WEEKDAYS},{name:'callHours',label:'電話しやすい時間帯（例 10:00〜12:00）'},
   {name:'postalCode',label:'郵便番号（帳票に自動入力）'},{name:'address',label:'住所（帳票に自動入力）',type:'textarea',full:true},
   {type:'section',label:'営業の進み具合'},
   {name:'status',label:'営業状況',type:'select',options:LEAD_STATUSES},{name:'potential',label:'見込み度',type:'select',options:LEAD_POTENTIALS},
