@@ -938,9 +938,11 @@ function invoiceGreeting(docType){
   if(docType === '納品書') return 'この度はご注文ありがとうございます。<br>下記のとおり納品申し上げます。';
   if(docType === '見積書') return 'いつもお世話になっております。<br>下記のとおりお見積り申し上げます。';
   if(docType === '領収書') return '上記金額を正に領収いたしました。';
+  if(docType === '発注書') return 'いつもお世話になっております。<br>下記のとおり発注申し上げます。';
   return 'いつもお世話になっております。<br>下記のとおりご請求申し上げます。';
 }
 function invoiceDueDateLabel(docType){
+  if(docType === '発注書') return '希望納期';
   if(docType === '納品書') return '納品日';
   if(docType === '見積書') return '有効期限';
   if(docType === '領収書') return '領収日';
@@ -950,6 +952,7 @@ function invoiceTotalLabel(docType){
   if(docType === '納品書') return '合計金額';
   if(docType === '見積書') return 'お見積り金額';
   if(docType === '領収書') return '領収金額';
+  if(docType === '発注書') return 'ご発注金額';
   return 'ご請求金額';
 }
 function receiptCopyHtml(draft, profile, totals, copyLabel){
@@ -1000,12 +1003,13 @@ function renderInvoice(){
   const historySection = history.length ? `<div class="no-print section-gap"><h3>書類履歴</h3>${invoiceHistoryByStore(history)}</div>` : '';
   const actions = `<button class="btn btn-ghost btn-small" data-action="edit-seller-profile">発行者情報</button><button class="btn btn-primary" data-action="${draft ? 'edit-invoice-header' : 'generate-invoice'}">${draft ? '書類情報を編集' : '書類を作成'}</button>`;
   if(!draft){
-    root.innerHTML = `${pageHead('帳票','請求書・見積書・納品書・領収書を、卸し実績から自動で作成できます。', actions)}${empty('まだ書類がありません。「書類を作成」から種類・店舗・期間を選んでください。')}${historySection}`;
+    root.innerHTML = `${pageHead('帳票','請求書・見積書・納品書・領収書・発注書を作成できます。', actions)}${empty('まだ書類がありません。「書類を作成」から書類の種類を選んでください。')}${historySection}`;
     return;
   }
   const docType = draft.documentType || '請求書';
   const isInvoice = docType === '請求書';
   const isReceipt = docType === '領収書';
+  const isPurchaseOrder = docType === '発注書';
   const showRegistrationNumber = docType === '請求書' || docType === '領収書';
   const items = asArray(draft.items);
   const totals = invoiceTotals(items, draft.taxRate, draft.shippingFee);
@@ -1020,7 +1024,8 @@ function renderInvoice(){
           <h1>${escapeHtml(docType)}</h1>
           <div class="invoice-meta">
             <div class="invoice-meta-row"><span>発行日</span><strong>${draft.date || '-'}</strong><span>${escapeHtml(docType)}番号</span><strong>${escapeHtml(draft.number || '-')}</strong></div>
-            <div class="invoice-meta-row"><span>${invoiceDueDateLabel(docType)}</span><strong>${draft.dueDate || '-'}</strong><span>注文番号</span><strong>${escapeHtml(draft.orderNumber || '-')}</strong></div>
+            <div class="invoice-meta-row"><span>${invoiceDueDateLabel(docType)}</span><strong>${draft.dueDate || '-'}</strong>${isPurchaseOrder ? `<span>支払条件</span><strong>${escapeHtml(draft.paymentTerms || '-')}</strong>` : `<span>注文番号</span><strong>${escapeHtml(draft.orderNumber || '-')}</strong>`}</div>
+            ${isPurchaseOrder ? `<div class="invoice-meta-row"><span>納品場所</span><strong>${escapeHtml(draft.deliveryPlace || profile.address || '-')}</strong></div>` : ''}
           </div>
         </div>
         <div class="invoice-parties">
@@ -1048,7 +1053,7 @@ function renderInvoice(){
         <div class="invoice-total-highlight">${invoiceTotalLabel(docType)}　${yen(total)}（税込）</div>
         <table class="invoice-table">
           <thead><tr><th>No.</th><th>品目・商品名</th><th>数量</th><th>単価（税抜）</th><th>金額（税抜）</th><th class="no-print"></th></tr></thead>
-          <tbody>${itemRows || emptyRows ? itemRows + emptyRows : `<tr><td colspan="6">明細がありません。「明細を追加」から入力するか、卸し実績のある店舗で作り直してください。</td></tr>`}</tbody>
+          <tbody>${itemRows || emptyRows ? itemRows + emptyRows : `<tr><td colspan="6">明細がありません。「明細を追加」から入力してください。</td></tr>`}</tbody>
         </table>
         <div class="invoice-bottom">
           <div class="invoice-notes"><p>備考</p><p class="invoice-notes-text">${draft.notes ? escapeHtml(draft.notes) : ''}</p></div>
@@ -1063,7 +1068,7 @@ function renderInvoice(){
         <div class="invoice-footer">
           <span>${escapeHtml(profile.name || '')}</span>
         </div>`;
-  root.innerHTML = `${pageHead('帳票','請求書・見積書・納品書・領収書を、卸し実績から自動で作成できます。', actions)}
+  root.innerHTML = `${pageHead('帳票','請求書・見積書・納品書・領収書・発注書を作成できます。', actions)}
     <div class="invoice-toolbar no-print">
       ${isReceipt ? '' : '<button class="btn btn-ghost btn-small" data-action="add-invoice-item">明細を追加</button>'}
       <button class="btn btn-ghost btn-small brand-danger" data-action="clear-invoice">${escapeHtml(docType)}をクリア</button>
@@ -1663,7 +1668,7 @@ function sellerProfileForm(){
   });
 }
 function nextDocumentNumber(type){
-  const prefix = type === '納品書' ? 'DN' : type === '見積書' ? 'EST' : type === '領収書' ? 'RCT' : 'INV';
+  const prefix = type === '納品書' ? 'DN' : type === '見積書' ? 'EST' : type === '領収書' ? 'RCT' : type === '発注書' ? 'PO' : 'INV';
   const nums = asArray(state.invoices)
     .filter(inv => (inv.documentType || '請求書') === type)
     .map(inv => { const m = /(\d+)\s*$/.exec(inv.number || ''); return m ? Number(m[1]) : 0; });
@@ -1768,22 +1773,35 @@ function invoiceItemsFromDeliveries(store, from, to){
     }))
     .filter(item => item.qty > 0);
 }
+const SUPPLIER_FIELDS = ['billTo','billToContact','billToPostalCode','billToAddress','billToPhone','billToEmail','paymentTerms','deliveryPlace'];
+function pastSuppliers(){
+  const byName = new Map();
+  asArray(state.invoices)
+    .filter(inv => inv.documentType === '発注書' && inv.billTo)
+    .sort((a,b) => (a.date || '').localeCompare(b.date || ''))
+    .forEach(inv => byName.set(inv.billTo, inv));
+  return [...byName.values()];
+}
 function invoiceHeaderForm(){
   const draft = state.invoiceDraft;
   const stores = wholesaleStoreNames();
+  const suppliers = pastSuppliers();
   const defaultType = (draft && draft.documentType) || '請求書';
   const overlay = openForm(draft ? '書類情報を編集' : '書類を作成', [
     {type:'section',label:'書類情報'},
-    {name:'documentType',label:'書類の種類',type:'select',options:['請求書','見積書','納品書','領収書']},
+    {name:'documentType',label:'書類の種類',type:'select',options:['請求書','見積書','納品書','領収書','発注書']},
     {name:'store',label:'宛先の店舗',type:'select',options:stores.map(s => ({value:s, label:s}))},
+    {name:'supplier',label:'過去の発注先',type:'select',options:[{value:'',label:'新しい発注先'}, ...suppliers.map(s => ({value:s.billTo, label:s.billTo}))]},
     {name:'number',label:'書類番号'},
     {name:'orderNumber',label:'注文番号（自動採番・編集可）'},
     {name:'date',label:'発行日',type:'date'},
-    {name:'dueDate',label:'納品日／支払期限',type:'date'},
+    {name:'dueDate',label:'納品日／支払期限／希望納期',type:'date'},
+    {name:'paymentTerms',label:'支払条件（例 月末締め翌月末払い）'},
+    {name:'deliveryPlace',label:'納品場所（空欄なら発行者の住所）'},
     {name:'periodFrom',label:'対象期間（開始）',type:'date'},
     {name:'periodTo',label:'対象期間（終了）',type:'date'},
     {type:'section',label:'宛先情報'},
-    {name:'billTo',label:'宛名（空欄なら店舗名を使用）'},
+    {name:'billTo',label:'宛名'},
     {name:'billToContact',label:'お受取人／担当者名'},
     {name:'billToPostalCode',label:'郵便番号（〒）'},
     {name:'billToAddress',label:'住所（改行で行を分けられます）',type:'textarea',full:true},
@@ -1795,11 +1813,14 @@ function invoiceHeaderForm(){
     {name:'notes',label:'備考',type:'textarea',full:true}
   ], draft || {documentType:defaultType, number:nextDocumentNumber(defaultType), orderNumber:nextOrderNumber(), date:todayKey(), taxRate:10, store:stores[0] || ''}, async data => {
     const isNew = !draft;
-    const store = data.store || (draft && draft.store) || '';
-    const items = isNew ? (data.documentType === '領収書' ? [] : invoiceItemsFromDeliveries(store, data.periodFrom, data.periodTo)) : draft.items;
+    const isOrder = data.documentType === '発注書';
+    const store = isOrder ? '' : data.store || (draft && draft.store) || '';
+    const items = isNew ? (['領収書','発注書'].includes(data.documentType) ? [] : invoiceItemsFromDeliveries(store, data.periodFrom, data.periodTo)) : draft.items;
+    const { supplier:_supplier, ...fields } = data;
     state.invoiceDraft = {
       ...(draft || {}),
-      ...data,
+      ...fields,
+      ...(isOrder ? { orderNumber:'', periodFrom:'', periodTo:'' } : {}),
       documentType: data.documentType || defaultType,
       store,
       billTo: data.billTo || store,
@@ -1809,29 +1830,47 @@ function invoiceHeaderForm(){
     };
     await save();
   });
-  if(!draft){
-    const typeSelect = overlay.querySelector('[name="documentType"]');
-    const numberInput = overlay.querySelector('[name="number"]');
-    if(typeSelect && numberInput){
-      typeSelect.addEventListener('change', () => { numberInput.value = nextDocumentNumber(typeSelect.value); });
+  const input = name => overlay.querySelector(`[name="${name}"]`);
+  const typeSelect = input('documentType');
+  const storeSelect = input('store');
+  const supplierSelect = input('supplier');
+  if(!draft) typeSelect.addEventListener('change', () => { input('number').value = nextDocumentNumber(typeSelect.value); });
+  const applyStoreAutofill = name => {
+    const lead = state.leads.find(l => l.shopName === name);
+    if(!lead) return;
+    const setVal = (field, value) => { if(value) input(field).value = value; };
+    setVal('billTo', lead.companyName || lead.shopName);
+    setVal('billToContact', lead.person);
+    setVal('billToPostalCode', lead.postalCode);
+    setVal('billToAddress', lead.address);
+    setVal('billToPhone', lead.phone);
+    setVal('billToEmail', lead.email);
+  };
+  storeSelect.addEventListener('change', () => applyStoreAutofill(storeSelect.value));
+  if(!draft && storeSelect.value && defaultType !== '発注書') applyStoreAutofill(storeSelect.value);
+  const showField = (name, visible) => { input(name).closest('.brand-field').style.display = visible ? '' : 'none'; };
+  const applyTypeFields = () => {
+    const isOrder = typeSelect.value === '発注書';
+    ['store','orderNumber','periodFrom','periodTo'].forEach(name => showField(name, !isOrder));
+    ['paymentTerms','deliveryPlace'].forEach(name => showField(name, isOrder));
+    showField('supplier', isOrder && suppliers.length > 0);
+  };
+  let wasOrder = typeSelect.value === '発注書';
+  typeSelect.addEventListener('change', () => {
+    const isOrder = typeSelect.value === '発注書';
+    if(isOrder !== wasOrder){
+      SUPPLIER_FIELDS.forEach(name => { input(name).value = ''; });
+      supplierSelect.value = '';
+      if(!isOrder) applyStoreAutofill(storeSelect.value);
+      wasOrder = isOrder;
     }
-  }
-  const storeSelect = overlay.querySelector('[name="store"]');
-  if(storeSelect){
-    const applyStoreAutofill = name => {
-      const lead = state.leads.find(l => l.shopName === name);
-      if(!lead) return;
-      const setVal = (field, value) => { const el = overlay.querySelector(`[name="${field}"]`); if(el && value) el.value = value; };
-      setVal('billTo', lead.companyName || lead.shopName);
-      setVal('billToContact', lead.person);
-      setVal('billToPostalCode', lead.postalCode);
-      setVal('billToAddress', lead.address);
-      setVal('billToPhone', lead.phone);
-      setVal('billToEmail', lead.email);
-    };
-    storeSelect.addEventListener('change', () => applyStoreAutofill(storeSelect.value));
-    if(!draft && storeSelect.value) applyStoreAutofill(storeSelect.value);
-  }
+    applyTypeFields();
+  });
+  supplierSelect.addEventListener('change', () => {
+    const past = suppliers.find(s => s.billTo === supplierSelect.value);
+    SUPPLIER_FIELDS.forEach(name => { input(name).value = past?.[name] || ''; });
+  });
+  applyTypeFields();
 }
 function invoiceItemForm(item = {}){
   openForm(item.id ? '明細を編集' : '明細を追加', [
